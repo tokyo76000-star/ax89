@@ -1,4 +1,4 @@
-name: Build OpenWrt for RT-AX89X B2
+name: Build OpenWrt for RT-AX89X B2 (Menuconfig)
 
 on:
   workflow_dispatch:
@@ -24,16 +24,16 @@ jobs:
             python3-pyelftools python3-setuptools qemu-utils rsync scons squashfs-tools subversion swig \
             texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev
 
-      - name: 3. 拉取 Lean 源码与 PassWall2 插件源
+      - name: 3. 拉取 Lean 源码与翻墙插件源
         run: |
           git clone --depth=1 https://github.com/coolsnowwolf/lede.git lede
           cd lede
-          grep -q "passwall_packages" feeds.conf.default || echo "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git;main" >> feeds.conf.default
+          echo "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git" >> feeds.conf.default
+          echo "src-git passwall2 https://github.com/xiaorouji/openwrt-passwall2.git" >> feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          git clone --depth=1 https://github.com/xiaorouji/openwrt-passwall2.git package/luci-app-passwall2
 
-      - name: 4. 写入 AX89X B2 极简满血配置
+      - name: 4. 写入预选配置并锁定 192.168.0.1
         run: |
           cd lede
           sed -i 's/192.168.1.1/192.168.0.1/g' package/base-files/files/bin/config_generate
@@ -53,28 +53,27 @@ jobs:
           CONFIG_PACKAGE_luci-app-passwall2_Iptables_Transparent_Proxy=y
           CONFIG_PACKAGE_luci-i18n-passwall2-zh-cn=y
           CONFIG_PACKAGE_xray-core=y
+          CONFIG_PACKAGE_sing-box=y
           CONFIG_PACKAGE_luci-app-samba4=y
           CONFIG_PACKAGE_luci-app-vsftpd=y
           CONFIG_PACKAGE_luci-app-minidlna=y
           CONFIG_PACKAGE_luci-app-vlmcsd=y
           CONFIG_PACKAGE_luci-app-upnp=y
-          CONFIG_PACKAGE_luci-app-udpxy=y
           CONFIG_PACKAGE_luci-app-nlbwmon=y
           CONFIG_PACKAGE_luci-theme-argon=y
           # CONFIG_PACKAGE_luci-app-turboacc is not set
           EOF
           make defconfig
 
-      - name: 5. 下载编译源码包
+      - name: 5. 启动 SSH 进蓝色选单 (tmate)
+        uses: mxschmitt/action-tmate@v3
+
+      - name: 6. 下载源码并火力全开编译
         run: |
           cd lede
           make download -j8
           find dl -size -1024c -exec ls -l {} \;
           find dl -size -1024c -exec rm -f {} \;
-
-      - name: 6. 多线程火力全开编译固件
-        run: |
-          cd lede
           make -j$(nproc) || make -j1 V=s
 
       - name: 7. 打包并上传固件成品
