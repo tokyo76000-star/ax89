@@ -24,13 +24,38 @@ jobs:
             python3-pyelftools python3-setuptools qemu-utils rsync scons squashfs-tools subversion swig \
             texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev
 
-      - name: 3. 拉取 Lean 源码与翻墙插件源
+      - name: 3. 拉取 Lean 源码并自动探测可用翻墙源
         run: |
           git clone --depth=1 https://github.com/coolsnowwolf/lede.git lede
           cd lede
-          echo "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git" >> feeds.conf.default
-          echo "src-git passwall2 https://github.com/xiaorouji/openwrt-passwall2.git" >> feeds.conf.default
+
+          PW_OK=0
+          if GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/Openwrt-Passwall/openwrt-passwall2.git HEAD >/dev/null 2>&1; then
+            echo "src-git passwall2 https://github.com/Openwrt-Passwall/openwrt-passwall2.git" >> feeds.conf.default
+            PW_OK=1
+          fi
+          if GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/Openwrt-Passwall/openwrt-passwall.git HEAD >/dev/null 2>&1; then
+            echo "src-git passwall https://github.com/Openwrt-Passwall/openwrt-passwall.git" >> feeds.conf.default
+            PW_OK=1
+          elif GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/xiaorouji/openwrt-passwall.git HEAD >/dev/null 2>&1; then
+            echo "src-git passwall https://github.com/xiaorouji/openwrt-passwall.git" >> feeds.conf.default
+            PW_OK=1
+          fi
+
+          if [ "$PW_OK" -eq 1 ]; then
+            if GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git HEAD >/dev/null 2>&1; then
+              echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git" >> feeds.conf.default
+            elif GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/xiaorouji/openwrt-passwall-packages.git HEAD >/dev/null 2>&1; then
+              echo "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git" >> feeds.conf.default
+            fi
+          elif GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/fw876/helloworld.git HEAD >/dev/null 2>&1; then
+            sed -i '/helloworld/d' feeds.conf.default
+            echo "src-git helloworld https://github.com/fw876/helloworld.git" >> feeds.conf.default
+          fi
+
+          cat feeds.conf.default
           ./scripts/feeds update -a
+          [ "$PW_OK" -eq 1 ] && ./scripts/feeds install -a -f -p passwall_packages
           ./scripts/feeds install -a
 
       - name: 4. 写入预选配置并锁定 192.168.0.1
@@ -43,17 +68,14 @@ jobs:
           CONFIG_TARGET_qualcommax_ipq807x_DEVICE_asus_rt-ax89x=y
           # CONFIG_TARGET_ROOTFS_INITRAMFS is not set
           CONFIG_PACKAGE_automount=y
+          CONFIG_PACKAGE_kmod-ipt-fullconenat=y
+          CONFIG_PACKAGE_iptables-mod-fullconenat=y
           CONFIG_PACKAGE_kmod-qca-nss-dp=y
           CONFIG_PACKAGE_kmod-qca-nss-drv=y
           CONFIG_PACKAGE_kmod-qca-nss-drv-bridge-mgr=y
           CONFIG_PACKAGE_kmod-qca-nss-drv-pppoe=y
           CONFIG_PACKAGE_kmod-qca-nss-drv-vlan-mgr=y
           CONFIG_PACKAGE_kmod-qca-nss-ecm=y
-          CONFIG_PACKAGE_luci-app-passwall2=y
-          CONFIG_PACKAGE_luci-app-passwall2_Iptables_Transparent_Proxy=y
-          CONFIG_PACKAGE_luci-i18n-passwall2-zh-cn=y
-          CONFIG_PACKAGE_xray-core=y
-          CONFIG_PACKAGE_sing-box=y
           CONFIG_PACKAGE_luci-app-samba4=y
           CONFIG_PACKAGE_luci-app-vsftpd=y
           CONFIG_PACKAGE_luci-app-minidlna=y
@@ -63,24 +85,15 @@ jobs:
           CONFIG_PACKAGE_luci-theme-argon=y
           # CONFIG_PACKAGE_luci-app-turboacc is not set
           EOF
-          make defconfig
 
-      - name: 5. 启动 SSH 进蓝色选单 (tmate)
-        uses: mxschmitt/action-tmate@v3
-
-      - name: 6. 下载源码并火力全开编译
-        run: |
-          cd lede
-          make download -j8
-          find dl -size -1024c -exec ls -l {} \;
-          find dl -size -1024c -exec rm -f {} \;
-          make -j$(nproc) || make -j1 V=s
-
-      - name: 7. 打包并上传固件成品
-        uses: actions/upload-artifact@v4
-        with:
-          name: AX89X-B2-OpenWrt-Firmware
-          path: |
-            lede/bin/targets/qualcommax/ipq807x/*-squashfs-sysupgrade.bin
-            lede/bin/targets/qualcommax/ipq807x/*.manifest
-            lede/.config
+          if [ -d feeds/passwall2 ]; then
+            echo "CONFIG_PACKAGE_luci-app-passwall2=y" >> .config
+            echo "CONFIG_PACKAGE_luci-app-passwall2_Iptables_Transparent_Proxy=y" >> .config
+            echo "CONFIG_PACKAGE_luci-i18n-passwall2-zh-cn=y" >> .config
+            echo "CONFIG_PACKAGE_xray-core=y" >> .config
+            echo "CONFIG_PACKAGE_sing-box=y" >> .config
+          elif [ -d feeds/passwall ]; then
+            echo "CONFIG_PACKAGE_luci-app-passwall=y" >> .config
+            echo "CONFIG_PACKAGE_luci-app-passwall_Iptables_Transparent_Proxy=y" >> .config
+            echo "CONFIG_PACKAGE_luci-i18n-passwall-zh-cn=y" >> .config
+            echo "CONFIG_PACKAGE_xray-core=y" >> .
