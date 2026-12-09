@@ -29,21 +29,20 @@ jobs:
           git clone --depth=1 https://github.com/coolsnowwolf/lede.git lede
           cd lede
           grep -q "passwall_packages" feeds.conf.default || echo "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git;main" >> feeds.conf.default
-          grep -q "passwall2" feeds.conf.default || echo "src-git passwall2 https://github.com/xiaorouji/openwrt-passwall2.git;main" >> feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+          git clone --depth=1 https://github.com/xiaorouji/openwrt-passwall2.git package/luci-app-passwall2
 
       - name: 4. 写入 AX89X B2 极简满血配置
         run: |
           cd lede
+          sed -i 's/192.168.1.1/192.168.0.1/g' package/base-files/files/bin/config_generate
           cat << 'EOF' > .config
           CONFIG_TARGET_qualcommax=y
           CONFIG_TARGET_qualcommax_ipq807x=y
           CONFIG_TARGET_qualcommax_ipq807x_DEVICE_asus_rt-ax89x=y
           # CONFIG_TARGET_ROOTFS_INITRAMFS is not set
           CONFIG_PACKAGE_automount=y
-          CONFIG_PACKAGE_kmod-ipt-fullconenat=y
-          CONFIG_PACKAGE_iptables-mod-fullconenat=y
           CONFIG_PACKAGE_kmod-qca-nss-dp=y
           CONFIG_PACKAGE_kmod-qca-nss-drv=y
           CONFIG_PACKAGE_kmod-qca-nss-drv-bridge-mgr=y
@@ -59,6 +58,7 @@ jobs:
           CONFIG_PACKAGE_luci-app-minidlna=y
           CONFIG_PACKAGE_luci-app-vlmcsd=y
           CONFIG_PACKAGE_luci-app-upnp=y
+          CONFIG_PACKAGE_luci-app-udpxy=y
           CONFIG_PACKAGE_luci-app-nlbwmon=y
           CONFIG_PACKAGE_luci-theme-argon=y
           # CONFIG_PACKAGE_luci-app-turboacc is not set
